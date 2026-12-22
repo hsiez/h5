@@ -1,0 +1,108 @@
+.picker {
+  position: fixed;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  padding: 4px;
+  gap: 2px;
+  background: #fff;
+  border: 1px solid #dfdfda;
+  box-shadow: 0 4px 16px #1817110d;
+  border-radius: 100px;
+  z-index: 5;
+}
+.picker button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 13px;
+  border-radius: 100px;
+  height: 34px;
+  font: 500 13px var(--font-sans), sans-serif;
+  cursor: pointer;
+  color: #363633;
+}
+.picker button:hover { background: #f4f4f1; }
+.picker button[aria-pressed="true"] { color: white; background: #242422; }
+.picker small { opacity: .65; font-size: 10px; }
+.picker button:last-child { padding: 0 9px; }
+@media (max-width: 540px) {
+  .picker { top: 6px; }
+  :global(section):has(> .picker) { padding-top: 74px; }
+  .picker small { display: none; }
+  .picker button { padding: 0 8px; font-size: 12px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .picker:not([data-motion="Spring"]) + footer a[data-active]::after,
+  .picker:not([data-motion="Spring"]) + footer a[data-active] > span {
+    transition: transform 180ms cubic-bezier(.2,.75,.25,1), opacity 90ms ease-out;
+  }
+  .picker:not([data-motion="Spring"]) + footer a span span::after { opacity: 1; }
+  .picker[data-motion="Original"] + footer a span span {
+    top: -100%;
+    overflow: hidden;
+    mask-image: linear-gradient(12deg, black 65%, transparent 82%);
+    transform: translateY(75%);
+  }
+  .picker[data-motion="Original"] + footer a span span::after {
+    top: 50%;
+    transform: translateY(-150%);
+  }
+  .picker[data-motion="Original"] + footer a span span,
+  .picker[data-motion="Original"] + footer a span span::after {
+    transition: transform 120ms ease-out;
+  }
+  .picker[data-motion="Original"] + footer a[data-active] span span,
+  .picker[data-motion="Original"] + footer a[data-active] span span::after {
+    transform: translateY(0);
+    transition-duration: 280ms;
+  }
+  .picker[data-motion="Bloom"] + footer a span span::after {
+    clip-path: circle(0% at 48% 41%);
+    transition: clip-path 140ms ease-out;
+  }
+  .picker[data-motion="Bloom"] + footer a[data-active] span span::after {
+    clip-path: circle(82% at 48% 41%);
+    transition: clip-path 440ms cubic-bezier(.4,.08,.32,1);
+  }
+
+  /* Slide the same diagonal boundary across the color, lens and rim.
+     A magnified, offset sample of the photo bends the seams under the lens. */
+  .picker[data-motion="Glass"] + footer a {
+    --sweep: 520ms cubic-bezier(.32,.09,.18,1);
+    --edge: -36%;
+  }
+  .picker[data-motion="Glass"] + footer a[data-active] { --edge: 130%; }
+  .picker[data-motion="Glass"] + footer a span span::after {
+    clip-path: polygon(0 0, calc(var(--edge) + 18%) 0, calc(var(--edge) - 6%) 100%, 0 100%);
+    transition: clip-path var(--sweep);
+  }
+  .picker[data-motion="Glass"] + footer a > span::before,
+  .picker[data-motion="Glass"] + footer a > span::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    mask: var(--cutout) center bottom / 100% 200% no-repeat;
+    transition: clip-path var(--sweep);
+  }
+  .picker[data-motion="Glass"] + footer a > span::before {
+    background: var(--cutout) 38% 97% / 109% 218% no-repeat;
+    clip-path: polygon(calc(var(--edge) + 6%) 0, calc(var(--edge) + 19%) 0,
+      calc(var(--edge) - 5%) 100%, calc(var(--edge) - 18%) 100%);
+    filter: brightness(1.17) saturate(1.18);
+  }
+  .picker[data-motion="Glass"] + footer a > span::after {
+    background: linear-gradient(110deg,#86dcffad,#ffffffc2 44%,#ffd998ba);
+    clip-path: polygon(calc(var(--edge) + 17%) 0, calc(var(--edge) + 17.7%) 0,
+      calc(var(--edge) - 6.3%) 100%, calc(var(--edge) - 7%) 100%);
+  }
+  .picker[data-motion="Glass"] + footer a:not([data-active]) span span::after,
+  .picker[data-motion="Glass"] + footer a:not([data-active]) > span::before,
+  .picker[data-motion="Glass"] + footer a:not([data-active]) > span::after {
+    transition-duration: 120ms;
+  }
+}

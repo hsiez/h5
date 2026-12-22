@@ -798,6 +798,8 @@
 .homeCategories a:focus-visible { outline: 2px solid currentColor; outline-offset: 6px; border-radius: 2px; }
 .homeCategories .upcomingCategory { color: #92928d; }
 .footerArtwork {
+  container-type: size;
+  position: relative;
   display: block;
   flex-shrink: 0;
   height: clamp(165px, 19.5vw, 270px);
@@ -805,11 +807,65 @@
   margin-inline: calc(-1 * var(--overview-gutter));
   overflow: hidden;
 }
+.footerArtwork picture { display: block; height: 100%; }
+/* Match the poster's center-bottom object-fit crop before hydration. */
+.collage {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max(100%, calc(100cqh * 1920 / 270));
+  aspect-ratio: 1920 / 270;
+  pointer-events: none;
+}
+@media (max-width: 700px) {
+  .collage { width: 700px; aspect-ratio: 700 / 165; }
+}
+/* The generated geometry enables only targets with enough visible paper. */
+:where(.drawing) { display: none; }
+.drawing { position: absolute; z-index: var(--level); }
+.drawing::before, .drawing::after, .drawing span, .drawing span span::after {
+  position: absolute;
+  inset: 0;
+  transform-origin: center 80%;
+}
+.drawing::before, .drawing::after {
+  content: "";
+  pointer-events: auto;
+  clip-path: var(--outline);
+}
+.drawing:focus-visible { outline: 2px solid #1657dc; outline-offset: -2px; }
+.drawing > span, .drawing span span::after {
+  background: var(--cutout, none) center top / 100% 200% no-repeat;
+}
+.drawing > span {
+  opacity: 0;
+  transition: transform 120ms ease-out, opacity 120ms ease-out;
+}
+.drawing[data-active] { z-index: 3; }
+.drawing[data-active]::after, .drawing[data-active] > span {
+  transform: translateY(-26px) rotate(var(--tilt)) scale(1.04);
+  opacity: 1;
+  transition: transform 480ms linear(0,.16 6%,.54 13%,.92 21%,1.14 30%,1.16 35%,1.08 45%,.975 60%,.98 68%,1.006 85%,1), opacity 80ms ease-out;
+}
+.drawing span span::after {
+  content: "";
+  background-position: center bottom;
+  opacity: 0;
+  transition: opacity 100ms ease;
+}
+.drawing[data-active] span span::after {
+  opacity: 1;
+  transition-duration: 240ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .drawing[data-active]::after, .drawing[data-active] > span { transform: none; }
+  .drawing::after, .drawing span, .drawing span span::after { transition: none !important; }
+}
 .footerArtwork img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center bottom; }
 @media (max-width: 700px) {
   .footerArtwork {
     height: 165px;
-    pointer-events: none;
     /* Blend the cropped drawing into the white browser-edge background. */
     -webkit-mask-image: linear-gradient(to bottom, #000 45%, rgb(0 0 0 / 85%) 60%, rgb(0 0 0 / 40%) 80%, transparent 100%);
     mask-image: linear-gradient(to bottom, #000 45%, rgb(0 0 0 / 85%) 60%, rgb(0 0 0 / 40%) 80%, transparent 100%);

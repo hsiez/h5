@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { ThingsFooter } from './things-footer';
 import { FocusPhoto } from "./focus-photo";
 import { prepareFocusPhoto, prepareGridPhoto } from "@/lib/catalog/image-loading";
 import { ThingsHomeHeading, ThingsCategoryLinks } from "./things-home-content";
@@ -407,11 +408,7 @@ export function LoadoutWorld({catalog,preview=false,initialSelection,dedicatedIt
               <ThingsHomeHeading subtitle={<>Amazing <em>things</em> are created every day. These are a few physical items I’ve come across. Some of these could be yours.</>} />
               <ThingsCategoryLinks regions={REGIONS} preview={preview} />
             </div>
-            <picture className={styles.footerArtwork}>
-              <source media="(max-width: 700px)" srcSet="/things/footer-mobile.webp" />
-              {/* Precomposed decorative artwork, served locally without runtime filters. */}
-              <img src="/things/footer-desktop.webp" alt="" width="1920" height="270" decoding="async" draggable={false} />
-            </picture>
+            <ThingsFooter items={itemsBySlug} preview={preview} />
           </section>
         )}
       </div>
