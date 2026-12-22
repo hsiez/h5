@@ -1,3 +1,4 @@
+import { dispatchStorefront } from '@/lib/storefront/dispatch';
 import { FlowError, verifyAvailability } from '@/lib/storefront/core';
 const headers={'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex'};
 function page(content:string,status=200) {
@@ -9,6 +10,7 @@ export async function GET() {
 export async function POST(_request:Request,{params}:{params:Promise<{token:string}>}) {
   try {
     await verifyAvailability((await params).token);
+    dispatchStorefront();
     return page('<h1>Notification confirmed</h1><p>You can close this page.</p>');
   }catch(error){
     if(error instanceof FlowError)return page('<h1>This confirmation link has expired</h1><p>Request another notification from the item page.</p>',410);

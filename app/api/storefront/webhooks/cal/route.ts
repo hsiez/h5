@@ -1,3 +1,4 @@
+import { dispatchStorefront } from '@/lib/storefront/dispatch';
 import { applyCalEvent, FlowError } from '@/lib/storefront/core';
 import { db } from '@/lib/storefront/db';
 import { verifyCalSignature } from '@/lib/storefront/cal-signature';
@@ -16,11 +17,13 @@ export async function POST(request: Request) {
   try {
     event = JSON.parse(raw);
     const result = await applyCalEvent(event!);
+    dispatchStorefront();
     return Response.json(result);
   } catch(error) {
     if (event?.triggerEvent === 'BOOKING_REQUESTED' && error instanceof FlowError && error.status === 409 && typeof event.payload?.uid === 'string') {
       try {
         await db().query("INSERT INTO storefront_jobs(kind,uid,booking_status) VALUES('cal_cancel',$1,'booking_requested') ON CONFLICT DO NOTHING",[event.payload.uid]);
+        dispatchStorefront();
         return Response.json({rejected:true});
       } catch(declineError) { return failure(declineError); }
     }

@@ -1,3 +1,4 @@
+import { dispatchStorefront } from '@/lib/storefront/dispatch';
 import { completeHandoff } from '@/lib/storefront/core';
 import { failure, requireAdmin } from '@/lib/storefront/http';
 import { uploadedPhotoPathname } from '@/lib/catalog/media';
@@ -16,6 +17,7 @@ export async function POST(request:Request) {
     const validPhoto=uploadedPhotoPathname(photoUrl)?.startsWith('storefront/handoffs/') ?? false;
     if(!validPhoto||!consent) return Response.json({error:'An uploaded handoff photo and publish permission are required'},{status:400});
     await completeHandoff(itemId,photoUrl,altText,consent,ownerName,coffeeStory);
+    dispatchStorefront();
     return Response.json({ok:true,photoUrl});
   } catch(error) { return failure(error); }
 }

@@ -1,3 +1,4 @@
+import { requireLiveDelivery } from './environment';
 import { randomUUID } from 'node:crypto';
 import { budget } from './admission';
 import { db, transaction } from "./db";
@@ -18,7 +19,12 @@ function baseUrl() {
   return url;
 }
 
-export async function deliverPendingEmail(limit = 20, target?:{claimId?:string;subscriptionId?:string}) {
+export async function deliverPendingEmail(
+  limit = 20,
+  target?: { claimId?: string; subscriptionId?: string },
+  deadline = Infinity,
+) {
+  requireLiveDelivery();
   const key=process.env.RESEND_API_KEY,from=process.env.STOREFRONT_FROM_EMAIL;
   if(!key||!from)throw new Error('Resend sender is not configured');
   // Cancel obsolete jobs BEFORE taking a bounded batch, avoiding queue starvation.
@@ -27,14 +33,18 @@ export async function deliverPendingEmail(limit = 20, target?:{claimId?:string;s
     (alert_subscription_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM item_availability_alerts a WHERE a.id=o.alert_subscription_id AND a.unsubscribed_at IS NULL AND a.fulfilled_at IS NULL AND ((o.kind='verify_alert' AND a.verified_at IS NULL AND a.verification_expires_at>now()) OR (o.kind='availability_alert' AND a.verified_at IS NOT NULL)))))`);
   let delivered=0;
   const preparedPhotos=new Set<string>();
-  for(let n=0;n<limit;n++) {
+  for (let n = 0; n < limit && Date.now() < deadline; n++) {
     const lease=randomUUID();
     const row=await transaction(async client=>{
       const result=await client.query(`SELECT o.*,COALESCE(c.email,a.email) AS email,i.title,i.slug,
         (SELECT blob_path FROM storefront_item_media WHERE item_id=i.id ORDER BY sort_order,created_at LIMIT 1) AS photo_src
         FROM storefront_outbox o LEFT JOIN claim_requests c ON c.id=o.claim_request_id LEFT JOIN item_availability_alerts a ON a.id=o.alert_subscription_id
         JOIN storefront_items i ON i.id=COALESCE(c.item_id,a.item_id)
-        WHERE o.sent_at IS NULL AND o.canceled_at IS NULL AND o.failed_at IS NULL AND o.next_attempt_at<=now() AND (o.locked_until IS NULL OR o.locked_until<now()) AND ($1::uuid IS NULL OR o.claim_request_id=$1) AND ($2::uuid IS NULL OR o.alert_subscription_id=$2) ORDER BY o.created_at,o.id LIMIT 1 FOR UPDATE OF o SKIP LOCKED`,[target?.claimId||null,target?.subscriptionId||null]);
+        WHERE o.sent_at IS NULL AND o.canceled_at IS NULL AND o.failed_at IS NULL AND o.next_attempt_at<=now() AND (o.locked_until IS NULL OR o.locked_until<now()) AND ($1::uuid IS NULL OR o.claim_request_id=$1) AND ($2::uuid IS NULL OR o.alert_subscription_id=$2)
+        ORDER BY CASE WHEN o.kind='verify_alert' THEN a.verification_expires_at
+                      ELSE c.token_expires_at END ASC NULLS LAST,
+                 o.created_at, o.id
+        LIMIT 1 FOR UPDATE OF o SKIP LOCKED`,[target?.claimId||null,target?.subscriptionId||null]);
       if(!result.rows[0])return null;
       const candidate=result.rows[0];
       if(candidate.kind==='availability_alert') {

@@ -142,14 +142,12 @@ export function StorefrontItem({
     void refreshStatus();
     window.addEventListener('focus', refreshStatus);
     document.addEventListener('visibilitychange', refreshStatus);
-    const timer = window.setInterval(refreshStatus, 10_000);
     return () => {
       active = false;
       window.removeEventListener('focus', refreshStatus);
       document.removeEventListener('visibilitychange', refreshStatus);
-      window.clearInterval(timer);
     };
-  }, [slug]);
+  }, [slug, action]);
 
   const currentStatus = slug ? liveStatus : status;
   const expectedAction = currentStatus === 'available' ? 'claim' : currentStatus === 'pending' || currentStatus === 'reserved' ? 'notify' : null;
