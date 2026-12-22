@@ -1,3 +1,4 @@
+import { requireLiveDelivery } from '@/lib/storefront/environment';
 import { dispatchStorefront } from '@/lib/storefront/dispatch';
 import { admit } from '@/lib/storefront/admission';
 import { startClaim } from '@/lib/storefront/core';
@@ -5,6 +6,7 @@ import { failure } from '@/lib/storefront/http';
 
 export async function POST(request: Request, context: {params:Promise<{slug:string}>}) {
   try {
+    requireLiveDelivery();
     const {slug} = await context.params;
     const email = await admit(request,slug,true);
     try {

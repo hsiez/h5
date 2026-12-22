@@ -1,3 +1,4 @@
+import { requireLiveDelivery } from './environment';
 import { FlowError, reopenIfEmpty } from './core';
 import { transaction } from './db';
 
@@ -11,6 +12,7 @@ async function callCalConfirm(uid:string) {
 }
 
 export async function acceptFirstClaim(claimId:string) {
+  requireLiveDelivery();
   const uid=await transaction(async client => {
     const pointer=await client.query<{item_id:string}>('SELECT item_id FROM claim_requests WHERE id=$1',[claimId]);
     if (!pointer.rows[0]) throw new FlowError('Claim not found',404);
@@ -72,6 +74,7 @@ export async function declineClaim(claimId:string, reason:string) {
 
 // An indeterminate confirmation stays visible until an owner explicitly reconciles it.
 export async function recoverApproval(claimId:string) {
+  requireLiveDelivery();
   const result=await transaction(async client=>{
     const pointer=await client.query('SELECT item_id FROM claim_requests WHERE id=$1',[claimId]);
     if(!pointer.rowCount)throw new FlowError('Claim not found',404);

@@ -27,7 +27,11 @@ Confirmation arriving after an availability job finished schedules another bound
 
 PostgreSQL stores the jobs and email outbox. After a booking, cancellation, verification, or admin action, the server checks for pending work and starts a Vercel Workflow when needed. Each step processes a bounded batch and sleeps until the next retry or lease expiry. The workflow exits when the queue is empty or after 100 batches.
 
-Every 30 minutes, `/api/cron/storefront` checks for missed work. It processes one due batch directly, then schedules a continuation if necessary. The midnight UTC run also cleans up expired subscriptions and rate counters.
+Concurrent requests share a database reservation for each queue or message and retry deadline. Earlier deadlines can start immediately. Failed starts release the reservation. Abandoned reservations expire five minutes after the scheduled time or reservation, whichever is later.
+
+Every 30 minutes, `/api/cron/storefront` checks for missed work. It processes up to five jobs and 300 email attempts directly, prioritizing links closest to expiry. It stops taking new mail after 270 seconds and schedules a continuation if necessary. The midnight UTC run also cleans up expired subscriptions and rate counters.
+
+Vercel previews disable storefront dispatch, email delivery and Cal operations because preview databases can contain copies of real bookings and queued mail. Claim and alert submissions return HTTP 503 in preview.
 
 Public submissions use Next's `after()` to attempt **only their own message** after returning the response. A failed or interrupted attempt stays in the database. A targeted workflow retries that message. Cron provides independent recovery. The public endpoint never drains everybody else's queue.
 

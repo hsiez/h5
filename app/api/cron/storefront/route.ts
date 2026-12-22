@@ -1,3 +1,4 @@
+import { isStorefrontPreview } from '@/lib/storefront/environment';
 import { db } from '@/lib/storefront/db';
 import { dispatchStorefront } from '@/lib/storefront/dispatch';
 import { deliverPendingEmail } from '@/lib/storefront/email';
@@ -10,6 +11,8 @@ export async function GET(request: Request) {
     return new Response('Unauthorized', { status: 401 });
   }
 
+  if (isStorefrontPreview()) return Response.json({ delivered: 0, skipped: true });
+
   const now = new Date();
   if (now.getUTCHours() === 0 && now.getUTCMinutes() < 30) {
     await db().query(`UPDATE item_availability_alerts SET unsubscribed_at = now()
@@ -17,14 +20,13 @@ export async function GET(request: Request) {
     await db().query("DELETE FROM storefront_rate_limits WHERE expires_at < now() - interval '1 day'");
   }
 
-  // Recover one batch even when Workflow itself is unavailable.
   const next = await nextStorefrontRun();
-  if (!next) return Response.json({ delivered: 0 });
-  let delivered = 0;
-  if (next.getTime() <= Date.now()) {
-    await processJobs(5);
-    delivered = await deliverPendingEmail(10);
-  }
+  if (!next || next.getTime() > Date.now()) return Response.json({ delivered: 0 });
+
+  // Keep booking cleanup independent of mail configuration. Leave 30s
+  // for the final provider call and scheduling the continuation.
+  await processJobs(5);
+  const delivered = await deliverPendingEmail(300, undefined, now.getTime() + 270_000);
   dispatchStorefront();
   return Response.json({ delivered });
 }

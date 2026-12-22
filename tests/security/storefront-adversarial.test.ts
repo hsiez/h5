@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
+import { dispatchStorefront } from '../../lib/storefront/dispatch';
 import { after } from 'next/server';
 import { start } from 'workflow/api';
 import { db } from '../../lib/storefront/db';
@@ -125,6 +126,89 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('claim-flow security regressions
     expect(await deliverPendingEmail()).toBe(1);
     expect((await db().query('SELECT sent_at FROM storefront_outbox WHERE claim_request_id=$1',[victim.claimId])).rows[0].sent_at).not.toBeNull();
   });
+  it('blocks preview dispatch, mail and Cal calls before taking leases', async () => {
+    const { claim, target } = await pending();
+    const other = await item();
+    await startClaim(other.slug, 'unrelated@example.invalid');
+    vi.stubEnv('VERCEL_ENV', 'preview');
+    try {
+      await expect(acceptFirstClaim(claim.claimId)).rejects.toMatchObject({ status: 503 });
+      await cancelPost(new Request('https://audit.example.invalid', { method: 'POST' }), {
+        params: Promise.resolve({ token: claim.token }),
+      });
+      expect(after).not.toHaveBeenCalled();
+      await expect(processJobs()).rejects.toMatchObject({ status: 503 });
+      await expect(deliverPendingEmail()).rejects.toMatchObject({ status: 503 });
+      expect(fetch).not.toHaveBeenCalled();
+      const jobs = await db().query('SELECT attempts FROM storefront_jobs WHERE item_id=$1', [target.id]);
+      expect(jobs.rowCount).toBeGreaterThan(0);
+      expect(jobs.rows.every(job => job.attempts === 0)).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  async function runCallbacks() {
+    const callbacks = vi.mocked(after).mock.calls.slice();
+    vi.mocked(after).mockClear();
+    await Promise.all(callbacks.map(async ([fn]) => {
+      if (typeof fn === 'function') await fn();
+    }));
+  }
+
+  it('coalesces repeated cancellation dispatches without delaying new work', async () => {
+    const target = await item();
+    const claim = await startClaim(target.slug, 'cancel@example.invalid');
+    await cancelClaim(claim.token);
+    await db().query(`INSERT INTO storefront_jobs(kind,uid,next_attempt_at)
+      VALUES('cal_cancel','later',now()+interval '10 minutes')`);
+    for (let n = 0; n < 5; n++) {
+      await cancelPost(new Request('https://audit.example.invalid', { method: 'POST' }), {
+        params: Promise.resolve({ token: claim.token }),
+      });
+    }
+    await runCallbacks();
+    expect(start).toHaveBeenCalledTimes(1);
+    await db().query("INSERT INTO storefront_jobs(kind,uid) VALUES('cal_cancel','urgent')");
+    dispatchStorefront();
+    await runCallbacks();
+    expect(start).toHaveBeenCalledTimes(2);
+  });
+
+  it('releases a scheduling slot if Workflow rejects the start', async () => {
+    await db().query("INSERT INTO storefront_jobs(kind,uid) VALUES('cal_cancel','retry')");
+    vi.mocked(start).mockRejectedValueOnce(new Error('unavailable'));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      dispatchStorefront();
+      await runCallbacks();
+      dispatchStorefront();
+      await runCallbacks();
+      expect(start).toHaveBeenCalledTimes(2);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it('recovers 21 missed links in expiry order without a workflow', async () => {
+    const { slug } = await item();
+    for (let n = 0; n < 21; n++) await startClaim(slug, 'queued'+n+'@example.invalid');
+    await db().query("UPDATE claim_requests SET token_expires_at=now()+interval '1 minute' WHERE email='queued20@example.invalid'");
+    vi.stubEnv('CRON_SECRET', 'test-recovery');
+    try {
+      const response = await cronGet(new Request('https://audit.example.invalid/api/cron/storefront', {
+        headers: { authorization: 'Bearer test-recovery' },
+      }));
+      expect(await response.json()).toEqual({ delivered: 21 });
+      expect(sent[0].to).toBe('queued20@example.invalid');
+      expect(new Set(sent.map(message => message.to)).size).toBe(21);
+      await runCallbacks();
+      expect(start).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('starts a targeted workflow at the retry deadline after an immediate send fails', async () => {
     const { slug } = await item();
     vi.stubGlobal('fetch', async () => new Response(null, { status: 503 }));
