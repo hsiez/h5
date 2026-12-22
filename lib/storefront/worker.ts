@@ -49,3 +49,22 @@ export async function processJobs(limit = 5) {
     }
   }
 }
+
+export type MailTarget = { claimId: string } | { subscriptionId: string };
+
+// A crashed worker's lease is also a wake-up deadline. Public submissions
+// may only schedule retries for their own message.
+export async function nextStorefrontRun(target?: MailTarget) {
+  const claimId = target && 'claimId' in target ? target.claimId : null;
+  const subscriptionId = target && 'subscriptionId' in target ? target.subscriptionId : null;
+  const result = await db().query<{ next: Date | null }>(`
+    SELECT min(due) AS next FROM (
+      SELECT greatest(next_attempt_at, locked_until) AS due FROM storefront_jobs
+      WHERE $1 AND done_at IS NULL AND attempts < 8
+      UNION ALL
+      SELECT greatest(next_attempt_at, locked_until) FROM storefront_outbox
+      WHERE sent_at IS NULL AND canceled_at IS NULL AND failed_at IS NULL
+        AND ($1 OR claim_request_id = $2 OR alert_subscription_id = $3)
+    ) pending`, [!target, claimId, subscriptionId]);
+  return result.rows[0].next;
+}

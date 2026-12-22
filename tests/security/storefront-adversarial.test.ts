@@ -1,9 +1,12 @@
 import { afterAll, beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
+import { after } from 'next/server';
+import { start } from 'workflow/api';
 import { db } from '../../lib/storefront/db';
 import { startClaim, applyCalEvent, subscribeToAvailability, unsubscribeAvailability, newToken, resolveClaimLink, completeHandoff, verifyAvailability, reopenItem, cancelClaim } from '../../lib/storefront/core';
 import { deliverPendingEmail } from '../../lib/storefront/email';
-import { processJobs } from '../../lib/storefront/worker';
+import { nextStorefrontRun, processJobs } from '../../lib/storefront/worker';
+import { storefrontWorkflow } from '../../workflows/storefront';
 import { acceptFirstClaim, declineClaim, recoverApproval } from '../../lib/storefront/admin-decisions';
 import { POST as claimPost } from '../../app/api/storefront/items/[slug]/claim/route';
 import { POST as alertPost } from '../../app/api/storefront/items/[slug]/alert/route';
@@ -13,6 +16,7 @@ import { GET as cancelGet, POST as cancelPost } from '../../app/api/storefront/c
 import { GET as adminQueue } from '../../app/api/admin/storefront/outbox/route';
 import { createHmac } from 'node:crypto';
 vi.mock('next/server',()=>({after:vi.fn()}));
+vi.mock('workflow/api', () => ({ start: vi.fn() }));
 
 const sent:{to:string;subject:string;html:string}[]=[];
 async function item() {
@@ -38,6 +42,7 @@ async function pending() {
 }
 describe.skipIf(!process.env.TEST_DATABASE_URL)('claim-flow security regressions in isolated Postgres',()=>{
   beforeEach(async()=>{
+    vi.clearAllMocks();
     await db().query('TRUNCATE storefront_items,storefront_rate_limits CASCADE');sent.length=0;
     vi.stubGlobal('fetch',vi.fn(async (url,init)=>{
       if(String(url).includes('api.resend.com')){sent.push(JSON.parse(String(init?.body||'{}')));return Response.json({id:'audit-email'});}
@@ -120,6 +125,53 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('claim-flow security regressions
     expect(await deliverPendingEmail()).toBe(1);
     expect((await db().query('SELECT sent_at FROM storefront_outbox WHERE claim_request_id=$1',[victim.claimId])).rows[0].sent_at).not.toBeNull();
   });
+  it('starts a targeted workflow at the retry deadline after an immediate send fails', async () => {
+    const { slug } = await item();
+    vi.stubGlobal('fetch', async () => new Response(null, { status: 503 }));
+    const response = await claimPost(request(slug, 'retry@example.invalid', 'claim'), {
+      params: Promise.resolve({ slug }),
+    });
+    expect(response.status).toBe(200);
+    const callback = vi.mocked(after).mock.calls[0][0];
+    if (typeof callback !== 'function') throw Error('Expected a post-response callback');
+    await callback();
+    const { rows: [mail] } = await db().query('SELECT claim_request_id, next_attempt_at FROM storefront_outbox');
+    expect(start).toHaveBeenCalledExactlyOnceWith(storefrontWorkflow, [
+      mail.next_attempt_at, { claimId: mail.claim_request_id },
+    ]);
+  });
+
+  it('recovers a missed dispatch and leaves an empty queue idle', async () => {
+    vi.stubEnv('CRON_SECRET', 'test-recovery');
+    try {
+      const recover = () => cronGet(new Request('https://h5.codes/api/cron/storefront', {
+        headers: { authorization: 'Bearer test-recovery' },
+      }));
+      expect(await (await recover()).json()).toEqual({ delivered: 0 });
+      expect(after).not.toHaveBeenCalled();
+      const { slug } = await item();
+      await startClaim(slug, 'missed@example.invalid');
+      expect(await (await recover()).json()).toEqual({ delivered: 1 });
+      expect(await nextStorefrontRun()).toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('honors leases and keeps public workflow retries scoped to one claim', async () => {
+    const target = await item();
+    const { claimId } = await startClaim(target.slug, 'retry@example.invalid');
+    await startClaim(target.slug, 'other@example.invalid');
+    const lease = await db().query(`UPDATE storefront_outbox SET locked_until=now()+interval '5 minutes',
+      next_attempt_at=now()+interval '1 minute' WHERE claim_request_id=$1 RETURNING locked_until`, [claimId]);
+    expect(await nextStorefrontRun({ claimId })).toEqual(lease.rows[0].locked_until);
+    await db().query('UPDATE storefront_outbox SET locked_until=NULL,next_attempt_at=now() WHERE claim_request_id=$1', [claimId]);
+    await storefrontWorkflow(new Date(0), { claimId });
+    expect(sent.map(message => message.to)).toEqual(['retry@example.invalid']);
+    expect(await nextStorefrontRun({ claimId })).toBeNull();
+    expect(await nextStorefrontRun()).toBeInstanceOf(Date);
+  });
+
   it('isolates a failed provider job and schedules retries with a stable payload/key',async()=>{
     const target=await item();await startClaim(target.slug,'retry@example.invalid');await startClaim(target.slug,'healthy@example.invalid');
     const attempts:{key:string;body:string}[]=[];

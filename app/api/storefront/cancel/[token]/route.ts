@@ -1,3 +1,4 @@
+import { dispatchStorefront } from '@/lib/storefront/dispatch';
 import { cancelClaim, claimCancellationDetails, FlowError } from '@/lib/storefront/core';
 
 const headers = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' };
@@ -24,6 +25,7 @@ export async function POST(_request: Request, context: { params: Promise<{ token
   const { token } = await context.params;
   try {
     const canceled = await cancelClaim(token);
+    if (canceled) dispatchStorefront();
     return new Response(shell(canceled ? '<h1>Request canceled</h1><p>You have no active claim on this item. Any associated meeting cancellation is queued and will be processed shortly.</p>' : '<h1>Request no longer active</h1><p>This request can no longer be canceled.</p>'), { status: canceled ? 200 : 409, headers });
   } catch (error) {
     const invalid = error instanceof FlowError && error.status === 404;

@@ -25,9 +25,11 @@ Confirmation arriving after an availability job finished schedules another bound
 
 ## What the worker is
 
-The worker is ordinary server code invoked by a scheduled Vercel request: `/api/cron/storefront`. PostgreSQL stores the work, so a crash/redeploy does not discard it. No additional queue vendor is required.
+PostgreSQL stores the jobs and email outbox. After a booking, cancellation, verification, or admin action, the server checks for pending work and starts a Vercel Workflow when needed. Each step processes a bounded batch and sleeps until the next retry or lease expiry. The workflow exits when the queue is empty or after 100 batches.
 
-Public submissions use Next's `after()` to attempt **only their own message** after returning the response. A failed or interrupted attempt stays in the database. Cron provides the independent retry path. The public endpoint never drains everybody else's queue.
+Every 30 minutes, `/api/cron/storefront` checks for missed work. It processes one due batch directly, then schedules a continuation if necessary. The midnight UTC run also cleans up expired subscriptions and rate counters.
+
+Public submissions use Next's `after()` to attempt **only their own message** after returning the response. A failed or interrupted attempt stays in the database. A targeted workflow retries that message. Cron provides independent recovery. The public endpoint never drains everybody else's queue.
 
 Both email and background jobs use five-minute leases and row locks with `SKIP LOCKED`. Overlapping invocations can work on different rows. A per-subscription lease check also serializes mail from different availability versions while a provider call is in flight. Network calls have ten-second deadlines and run without an inventory lock. Email retries use bounded exponential backoff; permanent provider errors or eight failed attempts stop in Admin for review. A job's message envelope and provider idempotency key are fixed across retries. Claim/verification expiry still applies to retries; expired mail is canceled rather than sent with a useless link.
 
@@ -59,7 +61,7 @@ Budgets cap sender cost/volume but can themselves be exhausted by distributed at
 
 1. Back up the target database. Run `scripts/storefront-migrate.mjs` with the **migration/owner** connection, applying `006_claim_safety.sql` before serving the new application. Rerunning preserves pending/reserved requests. Unused legacy links become at most one hour from their original creation.
 2. Keep Cal, Resend, link-secret, base-URL and sender settings configured. Set `CRON_SECRET` to a long random server secret. The existing papers cron uses the same secret. Never expose these as `NEXT_PUBLIC_*`.
-3. Deploy the minute schedule from `vercel.json` and verify successful cron invocations. **Vercel Hobby only supports daily cron**, which is inadequate for one-hour links; this schedule requires a plan supporting minute-frequency cron, or a trusted scheduler invoking the same authenticated endpoint. Check the actual account before enabling in production.
+3. Deploy the 30-minute recovery schedule from `vercel.json` and verify successful cron invocations and Workflow runs. **Vercel Hobby only supports daily cron**, which is inadequate for one-hour links; this schedule requires a plan supporting half-hourly cron, or a trusted scheduler invoking the same authenticated endpoint. Check the actual account before enabling in production.
 4. Give the app a dedicated runtime DB role; keep owner credentials only for migrations. See [the example grants](runtime-role.sql). Runtime should have no ownership, DDL, CREATEROLE, CREATEDB or BYPASSRLS. If using a separate migration connection, do not also leave that owner URL in runtime Vercel environment variables.
 5. Use a pooled runtime database URL with `sslmode=verify-full`. The app preserves today's pg certificate-verifying behavior for legacy require/prefer/verify-ca URLs unless explicit libpq compatibility is requested. Pool size is five **per process**, so deployment-wide pooling/connection limits still matter.
 6. In Admin, verify queue age and failures, exercise a test mailbox + test Cal booking, confirm the notification email, and manually reopen the test item. A provider acceptance means accepted for delivery, not guaranteed inbox delivery; review Resend bounces/suppressions separately.

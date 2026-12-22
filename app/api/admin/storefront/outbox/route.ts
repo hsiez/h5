@@ -1,3 +1,4 @@
+import { dispatchStorefront } from '@/lib/storefront/dispatch';
 import { db } from '@/lib/storefront/db';
 import { deliverPendingEmail } from '@/lib/storefront/email';
 import { processJobs } from '@/lib/storefront/worker';
@@ -26,9 +27,12 @@ export async function POST(request:Request) {
       else if(body.type==='job')await db().query(`UPDATE storefront_jobs SET attempts=0,next_attempt_at=now(),last_error=NULL
         WHERE id=$1 AND done_at IS NULL AND attempts>=8 AND (locked_until IS NULL OR locked_until<now())`,[body.id]);
       else return Response.json({error:'Invalid job type'},{status:400});
+      dispatchStorefront();
       return Response.json({ok:true});
     }
     await processJobs(5);
-    return Response.json({delivered:await deliverPendingEmail(10)});
+    const delivered = await deliverPendingEmail(10);
+    dispatchStorefront();
+    return Response.json({delivered});
   }catch(error){return failure(error);}
 }
