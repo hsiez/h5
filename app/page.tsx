@@ -50,6 +50,24 @@ const MISSIONS = [
 
 const SIDE_QUESTS: SideQuest[] = [
   {
+    name: "things",
+    href: "https://h5.codes/things",
+    media: {
+      type: "image",
+      src: "/sidequest-things.jpg",
+      alt: "Things catalog with illustrations of everyday items",
+    },
+  },
+  {
+    name: "lens",
+    href: "https://even-etmf.vercel.app/",
+    media: {
+      type: "image",
+      src: "/sidequest-lens.jpg",
+      alt: "Lens workspace showing eve agent traces",
+    },
+  },
+  {
     name: "calm papers",
     href: "https://h5.codes/papers",
     media: {
