@@ -3,6 +3,19 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   devIndicators: false,
+  async headers() {
+    return [
+      {
+        source: "/resume-2027.pdf",
+        headers: [
+          {
+            key: "Content-Disposition",
+            value: 'inline; filename="Harley_Siezar_Resume_2027.pdf"',
+          },
+        ],
+      },
+    ];
+  },
   images: {
     localPatterns: [
       // The media route validates catalog pathnames before reading private Blob.
