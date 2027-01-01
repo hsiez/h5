@@ -3,7 +3,6 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   devIndicators: false,
-  serverExternalPackages: ["pdfjs-dist", "@napi-rs/canvas"],
   async rewrites() {
     return [{ source: "/resume/download", destination: "/resume-2027.pdf" }];
   },
