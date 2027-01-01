@@ -3,29 +3,10 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   devIndicators: false,
-  async rewrites() {
-    return [{ source: "/resume/download", destination: "/resume-2027.pdf" }];
-  },
-  async headers() {
+  async redirects() {
     return [
-      {
-        source: "/resume/download",
-        headers: [
-          {
-            key: "Content-Disposition",
-            value: 'attachment; filename="Harley_Siezar_Resume_2027.pdf"',
-          },
-        ],
-      },
-      {
-        source: "/resume-2027.pdf",
-        headers: [
-          {
-            key: "Content-Disposition",
-            value: 'inline; filename="Harley_Siezar_Resume_2027.pdf"',
-          },
-        ],
-      },
+      { source: "/resume-2027.pdf", destination: "/resume", permanent: false },
+      { source: "/resume/download", destination: "/resume", permanent: false },
     ];
   },
   images: {
