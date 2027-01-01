@@ -5,7 +5,6 @@ import { Watermark } from "./watermark";
 
 export function SiteFooter() {
   const pathname = usePathname();
-  if (pathname === "/resume") return null;
   if (pathname === "/things" || pathname?.startsWith("/things/")) return null;
 
   return (

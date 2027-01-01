@@ -22,13 +22,7 @@ This project uses [`next/font`](https://nextjs.org/docs/app/building-your-applic
 
 ## Updating the résumé
 
-Replace `public/resume-2027.pdf` and regenerate the mobile preview from the same file. On macOS, run this from the repository root.
-
-```sh
-sips -s format png -Z 2376 public/resume-2027.pdf --out public/resume/preview.png
-```
-
-Check `/resume` at phone width and commit both files together. The preview shows only the first page.
+Replace `app/resume/resume.pdf` to update `/resume`. The browser handles viewing and downloading the PDF.
 
 ## Learn More
 
