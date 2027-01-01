@@ -1,20 +1,11 @@
-export const metadata = { title: "Résumé — Harley Siezar" };
+import { ResumePreview } from "./resume-preview";
 
-const resume = "/resume-2027.pdf";
+export const metadata = { title: "Résumé — Harley Siezar" };
 
 export default function ResumePage() {
   return (
     <main className="flex h-dvh flex-col">
-      <object
-        data={`${resume}#navpanes=0`}
-        type="application/pdf"
-        aria-label="Harley Siezar’s résumé"
-        className="min-h-0 w-full flex-1"
-      >
-        <a href={resume} className="block p-6 underline">
-          Open résumé PDF
-        </a>
-      </object>
+      <ResumePreview />
       <div className="shrink-0 p-3 pb-[max(12px,env(safe-area-inset-bottom))] md:pointer-fine:hidden">
         <a
           href="/resume/download"
