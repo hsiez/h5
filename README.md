@@ -20,6 +20,16 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Updating the résumé
+
+Replace `public/resume-2027.pdf` and regenerate the mobile preview from the same file. On macOS, run this from the repository root.
+
+```sh
+sips -s format png -Z 2376 public/resume-2027.pdf --out public/resume/preview.png
+```
+
+Check `/resume` at phone width and commit both files together. The preview shows only the first page.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:
